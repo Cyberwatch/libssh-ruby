@@ -64,7 +64,7 @@ RSpec.describe LibSSH::Session do
 
     specify "password" do
       expect { build(password: "12345").connect }.to raise_error \
-        LibSSH::Error, /\AKeyboard-interactive authentication with password failed./
+        LibSSH::Error, /\APlain authentication with password failed./
 
       expect { build(password: SshHelper.password).connect }.not_to raise_error
     end
@@ -110,7 +110,7 @@ RSpec.describe LibSSH::Session do
       expect { build(**options, proxy_jump: { **jump, stricthostkeycheck: true }).connect }.to raise_error \
         LibSSH::Error, "Server missing from known hosts. (Host: localhost)"
       expect { build(**options, proxy_jump: { **jump, password: "bad" }).connect }.to raise_error \
-        LibSSH::Error, "Keyboard-interactive authentication with password failed. (Host: localhost)"
+        LibSSH::Error, "Plain authentication with password failed. (Host: localhost)"
     end
   end
 
