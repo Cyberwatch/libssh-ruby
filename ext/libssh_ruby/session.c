@@ -125,7 +125,17 @@ static int authenticate(ssh_session session, struct libssh_ruby_options *options
   } else if (options->password) {
     if (ssh_userauth_none(session, NULL) == SSH_AUTH_ERROR)
       return SSH_ERROR;
+    const char* error_message = NULL;
     int auth_methods = ssh_userauth_list(session, NULL);
+    if (auth_methods & SSH_AUTH_METHOD_PASSWORD) {
+      if (ssh_userauth_password(session, NULL, options->password) == SSH_AUTH_SUCCESS) {
+        return SSH_OK;
+      } else {
+        if (!error_message)
+          error_message = "Plain authentication with password failed.";
+        // Continue with keyboard-interactive if available…
+      }
+    }
     if (auth_methods & SSH_AUTH_METHOD_INTERACTIVE) {
       for (;;) {
         int rc = ssh_userauth_kbdint(session, NULL, NULL);
@@ -139,29 +149,28 @@ static int authenticate(ssh_session session, struct libssh_ruby_options *options
             if (ssh_userauth_kbdint_setanswer(session, 0, options->password) == 0) {
               continue;
             } else {
-              libssh_ruby_set_error(error, options, "Could not reply to keyboard-interactive prompt.");
-              return SSH_ERROR;
+              if (!error_message)
+                error_message = "Could not reply to keyboard-interactive prompt.";
+              break;
             }
           } else {
-            libssh_ruby_set_error(error, options, "Keyboard-interactive authentication requires too many prompts.");
-            return SSH_ERROR;
+            if (!error_message)
+              error_message = "Keyboard-interactive authentication requires too many prompts.";
+            break;
           }
         } else {
-          libssh_ruby_set_error(error, options, "Keyboard-interactive authentication with password failed.");
-          return SSH_ERROR;
+          if (!error_message)
+            error_message = "Keyboard-interactive authentication with password failed.";
+          break;
         }
       }
-    } else if (auth_methods & SSH_AUTH_METHOD_PASSWORD) {
-      if (ssh_userauth_password(session, NULL, options->password) == SSH_AUTH_SUCCESS) {
-        return SSH_OK;
-      } else {
-        libssh_ruby_set_error(error, options, "Plain authentication with password failed.");
-        return SSH_ERROR;
-      }
-    } else {
-      libssh_ruby_set_error(error, options, "Host rejects authentication by password.");
-      return SSH_ERROR;
     }
+    // The above authentication attempts make an early-return on success.
+    // Reaching this point means both password methods failed, or were not available.
+    if (!error_message)
+      error_message = "Host rejects authentication by password.";
+    libssh_ruby_set_error(error, options, error_message);
+    return SSH_ERROR;
   } else {
     if (ssh_userauth_publickey_auto(session, NULL, NULL) == SSH_AUTH_SUCCESS) {
       return SSH_OK;
