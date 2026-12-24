@@ -126,7 +126,14 @@ static int authenticate(ssh_session session, struct libssh_ruby_options *options
     if (ssh_userauth_none(session, NULL) == SSH_AUTH_ERROR)
       return SSH_ERROR;
     int auth_methods = ssh_userauth_list(session, NULL);
-    if (auth_methods & SSH_AUTH_METHOD_INTERACTIVE) {
+    if (auth_methods & SSH_AUTH_METHOD_PASSWORD) {
+      if (ssh_userauth_password(session, NULL, options->password) == SSH_AUTH_SUCCESS) {
+        return SSH_OK;
+      } else {
+        libssh_ruby_set_error(error, options, "Plain authentication with password failed.");
+        return SSH_ERROR;
+      }
+    } else if (auth_methods & SSH_AUTH_METHOD_INTERACTIVE) {
       for (;;) {
         int rc = ssh_userauth_kbdint(session, NULL, NULL);
         if (rc == SSH_AUTH_SUCCESS) {
@@ -150,13 +157,6 @@ static int authenticate(ssh_session session, struct libssh_ruby_options *options
           libssh_ruby_set_error(error, options, "Keyboard-interactive authentication with password failed.");
           return SSH_ERROR;
         }
-      }
-    } else if (auth_methods & SSH_AUTH_METHOD_PASSWORD) {
-      if (ssh_userauth_password(session, NULL, options->password) == SSH_AUTH_SUCCESS) {
-        return SSH_OK;
-      } else {
-        libssh_ruby_set_error(error, options, "Plain authentication with password failed.");
-        return SSH_ERROR;
       }
     } else {
       libssh_ruby_set_error(error, options, "Host rejects authentication by password.");
